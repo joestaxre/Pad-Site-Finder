@@ -1,0 +1,292 @@
+{% extends "layout.html" %}
+{% block title %}Contacts{% endblock %}
+
+{# Macro to build filter URL preserving other active filters #}
+{% macro filter_url(new_source=source_filter, new_city=city_filter, new_brokerage=brokerage_filter, new_search=search, new_sort=sort_by, new_dir=sort_dir, new_page=1) %}
+{{ url_for('contacts', search=new_search, source=new_source, city=new_city, brokerage=new_brokerage, sort=new_sort, dir=new_dir, page=new_page) }}
+{%- endmacro %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-4">
+    <h1 class="text-2xl font-bold">Contacts <span class="text-gray-400 text-lg font-normal">({{ "{:,}".format(total) }})</span></h1>
+    <a href="{{ url_for('export', search=search, source=source_filter, city=city_filter, brokerage=brokerage_filter) }}"
+       class="bg-gray-900 text-white px-3 py-1.5 rounded text-sm hover:bg-gray-700">
+        Export CSV
+    </a>
+</div>
+
+<!-- Active Filters (chips) -->
+{% if search or source_filter or city_filter or brokerage_filter %}
+<div class="flex flex-wrap gap-2 mb-3">
+    <span class="text-xs text-gray-500 py-1">Active filters:</span>
+    {% if search %}
+    <a href="{{ filter_url(new_search='') }}" class="filter-chip">
+        Search: "{{ search }}" &times;
+    </a>
+    {% endif %}
+    {% if source_filter %}
+    <a href="{{ filter_url(new_source='') }}" class="filter-chip">
+        Source: {{ source_filter }} &times;
+    </a>
+    {% endif %}
+    {% if city_filter %}
+    <a href="{{ filter_url(new_city='') }}" class="filter-chip">
+        City: {{ city_filter }} &times;
+    </a>
+    {% endif %}
+    {% if brokerage_filter %}
+    <a href="{{ filter_url(new_brokerage='') }}" class="filter-chip">
+        Brokerage: {{ brokerage_filter }} &times;
+    </a>
+    {% endif %}
+    <a href="{{ url_for('contacts') }}" class="text-xs text-red-500 hover:text-red-700 py-1 ml-1">Clear all</a>
+</div>
+{% endif %}
+
+<!-- Search Bar -->
+<form method="GET" action="{{ url_for('contacts') }}" class="bg-white rounded-lg shadow p-4 mb-4">
+    <input type="hidden" name="source" value="{{ source_filter }}">
+    <input type="hidden" name="city" value="{{ city_filter }}">
+    <input type="hidden" name="brokerage" value="{{ brokerage_filter }}">
+    <div class="flex gap-3">
+        <input type="text" name="search" value="{{ search }}" placeholder="Search name, email, brokerage, license #..."
+            class="flex-1 px-3 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-yellow-500">
+        <button type="submit" class="bg-yellow-500 text-gray-900 px-4 py-1.5 rounded text-sm font-medium hover:bg-yellow-400">
+            Search
+        </button>
+    </div>
+</form>
+
+<!-- Contacts Table -->
+<div class="bg-white rounded-lg shadow overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+                <tr class="bg-gray-50 border-b">
+                    {% set cols = [
+                        ('last_name', 'Last Name'),
+                        ('first_name', 'First Name'),
+                        ('email', 'Email'),
+                        ('phone', 'Phone'),
+                        ('office_phone', 'Office Phone'),
+                        ('brokerage', 'Brokerage'),
+                        ('city', 'City'),
+                        ('source', 'Source'),
+                    ] %}
+                    {% for col_key, col_label in cols %}
+                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        <a href="{{ filter_url(new_sort=col_key, new_dir='desc' if sort_by == col_key and sort_dir == 'asc' else 'asc', new_page=page) }}"
+                           class="hover:text-gray-900 {% if sort_by == col_key %}text-gray-900 font-bold{% endif %}">
+                            {{ col_label }}
+                            {% if sort_by == col_key %}
+                                {{ '&#9650;' if sort_dir == 'asc' else '&#9660;' }}
+                            {% endif %}
+                        </a>
+                    </th>
+                    {% endfor %}
+                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-28">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in contacts %}
+                <tr class="border-b hover:bg-gray-50 group" id="row-{{ c.id }}">
+                    <!-- Last Name - clickable to filter by last name search -->
+                    <td class="px-3 py-2">
+                        <a href="{{ filter_url(new_search=c.last_name) }}" class="clickable-cell" title="Search {{ c.last_name }}">{{ c.last_name }}</a>
+                    </td>
+                    <!-- First Name -->
+                    <td class="px-3 py-2">{{ c.first_name }}</td>
+                    <!-- Email - clickable mailto -->
+                    <td class="px-3 py-2">
+                        {% if c.email %}
+                        <a href="mailto:{{ c.email }}" class="text-blue-600 hover:underline">{{ c.email }}</a>
+                        {% else %}<span class="text-gray-300">-</span>{% endif %}
+                    </td>
+                    <!-- Phone - clickable tel -->
+                    <td class="px-3 py-2 whitespace-nowrap">
+                        {% if c.phone %}
+                        <a href="tel:{{ c.phone | replace('(','') | replace(') ','-') }}" class="text-blue-600 hover:underline">{{ c.phone }}</a>
+                        {% else %}<span class="text-gray-300">-</span>{% endif %}
+                    </td>
+                    <!-- Office Phone - clickable tel -->
+                    <td class="px-3 py-2 whitespace-nowrap">
+                        {% if c.office_phone %}
+                        <a href="tel:{{ c.office_phone | replace('(','') | replace(') ','-') }}" class="text-blue-600 hover:underline">{{ c.office_phone }}</a>
+                        {% else %}<span class="text-gray-300">-</span>{% endif %}
+                    </td>
+                    <!-- Brokerage - clickable to filter -->
+                    <td class="px-3 py-2">
+                        {% if c.brokerage %}
+                        <a href="{{ filter_url(new_brokerage=c.brokerage) }}" class="clickable-cell" title="Filter by {{ c.brokerage }}">{{ c.brokerage }}</a>
+                        {% else %}<span class="text-gray-300">-</span>{% endif %}
+                    </td>
+                    <!-- City - clickable to filter -->
+                    <td class="px-3 py-2">
+                        {% if c.city %}
+                        <a href="{{ filter_url(new_city=c.city) }}" class="clickable-cell" title="Filter by {{ c.city }}">{{ c.city }}</a>
+                        {% else %}<span class="text-gray-300">-</span>{% endif %}
+                    </td>
+                    <!-- Source - clickable to filter -->
+                    <td class="px-3 py-2">
+                        <a href="{{ filter_url(new_source=c.source) }}" class="source-badge clickable-badge" title="Filter by {{ c.source }}">{{ c.source }}</a>
+                    </td>
+                    <!-- Actions -->
+                    <td class="px-3 py-2 whitespace-nowrap">
+                        <button onclick="openEdit({{ c.id }})" class="text-blue-600 hover:text-blue-800 text-xs mr-1">Edit</button>
+                        <button onclick="openNote({{ c.id }})" class="text-xs mr-1 {% if c.notes %}text-yellow-600 font-medium{% else %}text-gray-400{% endif %} hover:text-gray-700"
+                            title="{{ c.notes or 'Add note' }}">
+                            {% if c.notes %}Notes{% else %}Note{% endif %}
+                        </button>
+                        <form method="POST" action="{{ url_for('delete_contact', contact_id=c.id) }}" class="inline"
+                              onsubmit="return confirm('Delete {{ c.first_name }} {{ c.last_name }}?')">
+                            <button type="submit" class="text-red-400 hover:text-red-600 text-xs">Del</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% if not contacts %}
+                <tr><td colspan="9" class="px-3 py-8 text-center text-gray-400">No contacts found.</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Pagination -->
+{% if total_pages > 1 %}
+<div class="flex items-center justify-between mt-4">
+    <div class="text-sm text-gray-500">
+        Page {{ page }} of {{ "{:,}".format(total_pages) }} &middot; {{ "{:,}".format(total) }} results
+    </div>
+    <div class="flex space-x-1">
+        {% if page > 1 %}
+        <a href="{{ filter_url(new_page=page-1) }}" class="px-3 py-1 bg-white border rounded text-sm hover:bg-gray-50">&laquo; Prev</a>
+        {% endif %}
+
+        {% for p in range([1, page-3]|max, [total_pages+1, page+4]|min) %}
+        <a href="{{ filter_url(new_page=p) }}"
+           class="px-3 py-1 border rounded text-sm {% if p == page %}bg-gray-900 text-white{% else %}bg-white hover:bg-gray-50{% endif %}">
+            {{ p }}
+        </a>
+        {% endfor %}
+
+        {% if page < total_pages %}
+        <a href="{{ filter_url(new_page=page+1) }}" class="px-3 py-1 bg-white border rounded text-sm hover:bg-gray-50">Next &raquo;</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Edit Modal -->
+<div id="edit-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+        <h3 class="text-lg font-bold mb-4">Edit Contact</h3>
+        <form id="edit-form" method="POST">
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">First Name</label>
+                    <input type="text" name="first_name" id="edit-first_name" class="modal-input">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Last Name</label>
+                    <input type="text" name="last_name" id="edit-last_name" class="modal-input">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Email</label>
+                    <input type="email" name="email" id="edit-email" class="modal-input">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Phone</label>
+                    <input type="text" name="phone" id="edit-phone" class="modal-input">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Office Phone</label>
+                    <input type="text" name="office_phone" id="edit-office_phone" class="modal-input">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Brokerage</label>
+                    <input type="text" name="brokerage" id="edit-brokerage" class="modal-input">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">City</label>
+                    <input type="text" name="city" id="edit-city" class="modal-input">
+                </div>
+            </div>
+            <div class="mb-4">
+                <label class="block text-xs text-gray-500 mb-1">Notes</label>
+                <textarea name="notes" id="edit-notes" rows="2" class="modal-input"></textarea>
+            </div>
+            <div class="flex justify-end space-x-2">
+                <button type="button" onclick="closeEdit()" class="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800">Cancel</button>
+                <button type="submit" class="px-4 py-1.5 bg-yellow-500 text-gray-900 rounded text-sm font-medium hover:bg-yellow-400">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Note Modal -->
+<div id="note-modal" class="modal-overlay hidden">
+    <div class="modal-box" style="max-width: 28rem;">
+        <h3 class="text-lg font-bold mb-3">Notes</h3>
+        <textarea id="note-text" rows="4" class="modal-input mb-3" placeholder="Add notes about this contact..."></textarea>
+        <div class="flex justify-end space-x-2">
+            <button onclick="closeNote()" class="px-3 py-1.5 text-sm text-gray-600">Cancel</button>
+            <button onclick="saveNote()" class="px-4 py-1.5 bg-yellow-500 text-gray-900 rounded text-sm font-medium hover:bg-yellow-400">Save</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const contactsData = {{ contacts | tojson }};
+let currentEditId = null;
+let currentNoteId = null;
+
+function openEdit(id) {
+    const c = contactsData.find(x => x.id === id);
+    if (!c) return;
+    currentEditId = id;
+    document.getElementById('edit-form').action = '/contacts/' + id + '/edit';
+    document.getElementById('edit-first_name').value = c.first_name || '';
+    document.getElementById('edit-last_name').value = c.last_name || '';
+    document.getElementById('edit-email').value = c.email || '';
+    document.getElementById('edit-phone').value = c.phone || '';
+    document.getElementById('edit-office_phone').value = c.office_phone || '';
+    document.getElementById('edit-brokerage').value = c.brokerage || '';
+    document.getElementById('edit-city').value = c.city || '';
+    document.getElementById('edit-notes').value = c.notes || '';
+    document.getElementById('edit-modal').classList.remove('hidden');
+}
+
+function closeEdit() {
+    document.getElementById('edit-modal').classList.add('hidden');
+}
+
+function openNote(id) {
+    const c = contactsData.find(x => x.id === id);
+    if (!c) return;
+    currentNoteId = id;
+    document.getElementById('note-text').value = c.notes || '';
+    document.getElementById('note-modal').classList.remove('hidden');
+}
+
+function closeNote() {
+    document.getElementById('note-modal').classList.add('hidden');
+}
+
+function saveNote() {
+    if (!currentNoteId) return;
+    const notes = document.getElementById('note-text').value;
+    const form = new FormData();
+    form.append('notes', notes);
+    fetch('/contacts/' + currentNoteId + '/note', { method: 'POST', body: form })
+        .then(r => r.json())
+        .then(() => { closeNote(); location.reload(); });
+}
+
+document.querySelectorAll('.modal-overlay').forEach(el => {
+    el.addEventListener('click', function(e) {
+        if (e.target === this) this.classList.add('hidden');
+    });
+});
+</script>
+{% endblock %}

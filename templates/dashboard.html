@@ -1,0 +1,220 @@
+{% extends "layout.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold mb-6">Dashboard</h1>
+
+<!-- Stat Cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+    <a href="{{ url_for('contacts') }}" class="stat-card stat-card-link">
+        <div class="text-3xl font-bold text-gray-900">{{ "{:,}".format(stats.total) }}</div>
+        <div class="text-sm text-gray-500 mt-1">Total Contacts</div>
+    </a>
+    <a href="{{ url_for('contacts', search='@') }}" class="stat-card stat-card-link">
+        <div class="text-3xl font-bold text-green-600">{{ "{:,}".format(stats.with_email) }}</div>
+        <div class="text-sm text-gray-500 mt-1">Have Email</div>
+    </a>
+    <a href="{{ url_for('contacts', search='(') }}" class="stat-card stat-card-link">
+        <div class="text-3xl font-bold text-blue-600">{{ "{:,}".format(stats.with_phone) }}</div>
+        <div class="text-sm text-gray-500 mt-1">Have Phone</div>
+    </a>
+</div>
+
+<!-- Sources + Top Cities -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+    <div class="bg-white rounded-lg shadow p-5">
+        <h2 class="font-semibold text-gray-700 mb-3">By Source</h2>
+        {% for s in stats.sources %}
+        <a href="{{ url_for('contacts', source=s.source) }}" class="flex justify-between py-1.5 border-b border-gray-100 hover:bg-yellow-50 px-2 -mx-2 rounded transition-colors">
+            <span class="text-sm">{{ s.source or 'Unknown' }}</span>
+            <span class="text-sm font-medium">{{ "{:,}".format(s.cnt) }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    <div class="bg-white rounded-lg shadow p-5">
+        <h2 class="font-semibold text-gray-700 mb-3">Top Cities</h2>
+        {% for c in stats.top_cities %}
+        <a href="{{ url_for('contacts', city=c.city) }}" class="flex justify-between py-1.5 border-b border-gray-100 hover:bg-yellow-50 px-2 -mx-2 rounded transition-colors">
+            <span class="text-sm">{{ c.city }}</span>
+            <span class="text-sm font-medium">{{ "{:,}".format(c.cnt) }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Top Brokerages -->
+<div class="bg-white rounded-lg shadow p-5 mb-8">
+    <h2 class="font-semibold text-gray-700 mb-3">Top Brokerages</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+        {% for b in stats.top_brokerages %}
+        <a href="{{ url_for('contacts', brokerage=b.brokerage) }}" class="flex justify-between py-1.5 border-b border-gray-100 hover:bg-yellow-50 px-2 -mx-2 rounded transition-colors">
+            <span class="text-sm">{{ b.brokerage }}</span>
+            <span class="text-sm font-medium">{{ "{:,}".format(b.cnt) }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Run Scraper -->
+<div class="bg-white rounded-lg shadow p-5">
+    <h2 class="font-semibold text-gray-700 mb-3">Run Scraper</h2>
+
+    {% if scraper.running %}
+    <div id="scraper-status" class="mb-4">
+        <div class="flex items-center space-x-2 mb-2">
+            <div class="animate-spin h-4 w-4 border-2 border-yellow-500 border-t-transparent rounded-full"></div>
+            <span class="text-sm font-medium text-yellow-700">Scraper is running...</span>
+        </div>
+        <p class="text-sm text-gray-600" id="scraper-progress">{{ scraper.progress }}</p>
+        <p class="text-sm text-gray-500">Records found: <span id="scraper-count">{{ scraper.records_found }}</span></p>
+    </div>
+    {% else %}
+    <form method="POST" action="{{ url_for('start_scrape') }}" class="space-y-3">
+        <div>
+            <label class="block text-sm text-gray-600 mb-2">Select sources:</label>
+            <div class="flex flex-wrap gap-3">
+                <label class="inline-flex items-center">
+                    <input type="checkbox" name="sources" value="dbpr" checked class="mr-1.5">
+                    <span class="text-sm">DBPR (FL License DB)</span>
+                </label>
+                <label class="inline-flex items-center">
+                    <input type="checkbox" name="sources" value="brokerlist" class="mr-1.5">
+                    <span class="text-sm">TheBrokerList.com</span>
+                </label>
+                <label class="inline-flex items-center">
+                    <input type="checkbox" name="sources" value="brokerages" class="mr-1.5">
+                    <span class="text-sm">Brokerage Websites</span>
+                </label>
+            </div>
+        </div>
+        <button type="submit" class="bg-yellow-500 text-gray-900 px-4 py-2 rounded-md font-medium hover:bg-yellow-400 text-sm">
+            Start Scraper
+        </button>
+    </form>
+    {% endif %}
+</div>
+
+<!-- Email Enrichment -->
+<div class="bg-white rounded-lg shadow p-5 mt-6">
+    <h2 class="font-semibold text-gray-700 mb-3">📧 Email Enrichment</h2>
+    <p class="text-sm text-gray-500 mb-3">
+        Find emails for contacts by mapping brokerages to domains, generating email patterns, and verifying via SMTP.
+        <strong>Free</strong> — no API key needed.
+    </p>
+
+    <div id="enrichment-panel">
+        {% if enrichment.status == 'running' %}
+        <div id="enrichment-status" class="mb-4">
+            <div class="flex items-center space-x-2 mb-2">
+                <div class="animate-spin h-4 w-4 border-2 border-green-500 border-t-transparent rounded-full"></div>
+                <span class="text-sm font-medium text-green-700">Enrichment running...</span>
+            </div>
+            <div class="bg-gray-200 rounded-full h-2 mb-2">
+                <div id="enrich-bar" class="bg-green-500 h-2 rounded-full transition-all" style="width: {{ enrichment.pct_complete }}%"></div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-gray-600">
+                <div>Processed: <span id="enrich-processed" class="font-medium">{{ enrichment.processed }}</span> / {{ enrichment.total_to_process }}</div>
+                <div>Emails found: <span id="enrich-found" class="font-medium text-green-600">{{ enrichment.emails_found }}</span></div>
+                <div>Current: <span id="enrich-current" class="font-medium">{{ enrichment.current_contact }}</span></div>
+                <div>Speed: <span id="enrich-rate" class="font-medium">{{ enrichment.rate_per_minute }}</span>/min</div>
+            </div>
+            <form method="POST" action="{{ url_for('stop_enrichment_route') }}" class="mt-3">
+                <button type="submit" class="bg-red-500 text-white px-3 py-1.5 rounded text-sm hover:bg-red-600">
+                    Stop Enrichment
+                </button>
+            </form>
+        </div>
+        {% else %}
+        {% if enrichment.status == 'completed' or enrichment.status == 'paused' %}
+        <div class="bg-green-50 border border-green-200 rounded p-3 mb-4 text-sm">
+            <strong class="text-green-800">{{ 'Completed!' if enrichment.status == 'completed' else 'Paused' }}</strong>
+            <span class="text-green-700">
+                — Processed {{ enrichment.processed }} contacts,
+                found <strong>{{ enrichment.emails_found }}</strong> emails
+                ({{ enrichment.catchall_found }} catch-all),
+                {{ enrichment.errors }} errors.
+                Took {{ "%.1f"|format(enrichment.elapsed_seconds / 60) }} minutes.
+            </span>
+        </div>
+        {% endif %}
+        <form method="POST" action="{{ url_for('start_enrichment') }}" class="space-y-3">
+            <div class="flex flex-wrap gap-4 items-end">
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Batch size</label>
+                    <select name="batch_size" class="border rounded px-2 py-1.5 text-sm">
+                        <option value="50">50 (test)</option>
+                        <option value="100" selected>100</option>
+                        <option value="500">500</option>
+                        <option value="1000">1,000</option>
+                        <option value="5000">5,000</option>
+                        <option value="10000">10,000</option>
+                        <option value="0">All</option>
+                    </select>
+                </div>
+                <div class="flex gap-4">
+                    <label class="inline-flex items-center text-sm">
+                        <input type="checkbox" name="guess_domains" checked class="mr-1.5">
+                        Guess domains
+                    </label>
+                    <label class="inline-flex items-center text-sm">
+                        <input type="checkbox" name="skip_catchall" class="mr-1.5">
+                        Skip catch-all
+                    </label>
+                </div>
+                <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded-md font-medium hover:bg-green-500 text-sm">
+                    🔍 Run Email Enrichment
+                </button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if scraper.running or enrichment.status == 'running' %}
+<script>
+{% if scraper.running %}
+function pollScraper() {
+    fetch('{{ url_for("scrape_status") }}')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('scraper-progress').textContent = data.progress;
+            document.getElementById('scraper-count').textContent = data.records_found;
+            if (data.running) {
+                setTimeout(pollScraper, 2000);
+            } else {
+                location.reload();
+            }
+        });
+}
+pollScraper();
+{% endif %}
+
+{% if enrichment.status == 'running' %}
+function pollEnrichment() {
+    fetch('{{ url_for("enrichment_status") }}')
+        .then(r => r.json())
+        .then(data => {
+            const bar = document.getElementById('enrich-bar');
+            const processed = document.getElementById('enrich-processed');
+            const found = document.getElementById('enrich-found');
+            const current = document.getElementById('enrich-current');
+            const rate = document.getElementById('enrich-rate');
+
+            if (bar) bar.style.width = data.pct_complete + '%';
+            if (processed) processed.textContent = data.processed;
+            if (found) found.textContent = data.emails_found;
+            if (current) current.textContent = data.current_contact;
+            if (rate) rate.textContent = data.rate_per_minute.toFixed(1);
+
+            if (data.status === 'running') {
+                setTimeout(pollEnrichment, 2000);
+            } else {
+                location.reload();
+            }
+        });
+}
+pollEnrichment();
+{% endif %}
+</script>
+{% endif %}
+{% endblock %}
